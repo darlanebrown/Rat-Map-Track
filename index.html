@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NYC Rat Map 2023</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+    <style>
+      @import url("https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;600&display=swap");
+
+      :root {
+        --bg: #0a0a08;
+        --surface: #111110;
+        --card: #181816;
+        --border: #2a2a26;
+        --rat: #c8a84b;
+        --rat-dim: #6b5a28;
+        --red: #d94f3d;
+        --text: #e8e4d8;
+        --muted: #7a7668;
+        --grid: #1e1e1c;
+      }
+
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font-family: "IBM Plex Sans", sans-serif;
+        min-height: 100vh;
+        overflow-x: hidden;
+      }
+
+      /* Grain overlay */
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+        pointer-events: none;
+        z-index: 999;
+        opacity: 0.4;
+      }
+
+      header {
+        padding: 60px 48px 0;
+        max-width: 1100px;
+        margin: 0 auto;
+        position: relative;
+      }
+
+      .eyebrow {
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 11px;
+        letter-spacing: 0.2em;
+        color: var(--rat);
+        text-transform: uppercase;
+        margin-bottom: 16px;
+        opacity: 0;
+        animation: fadeUp 0.6s ease forwards 0.1s;
+      }
+
+      h1 {
+        font-family: "Bebas Neue", sans-serif;
+        font-size: clamp(72px, 12vw, 140px);
+        line-height: 0.9;
+        letter-spacing: 0.02em;
+        color: var(--text);
+        opacity: 0;
+        animation: fadeUp 0.7s ease forwards 0.2s;
+      }
+
+      h1 span {
+        color: var(--rat);
+        display: block;
+      }
+
+      .subtitle {
+        margin-top: 24px;
+        font-size: 16px;
+        font-weight: 300;
+        color: var(--muted);
+        max-width: 520px;
+        line-height: 1.6;
+        opacity: 0;
+        animation: fadeUp 0.7s ease forwards 0.4s;
+      }
+
+      .stat-row {
+        display: flex;
+        gap: 48px;
+        margin-top: 48px;
+        padding-bottom: 48px;
+        border-bottom: 1px solid var(--border);
+        flex-wrap: wrap;
+        opacity: 0;
+        animation: fadeUp 0.7s ease forwards 0.5s;
+      }
+
+      .stat {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .stat-number {
+        font-family: "Bebas Neue", sans-serif;
+        font-size: 48px;
+        line-height: 1;
+        color: var(--rat);
+      }
+
+      .stat-label {
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 10px;
+        letter-spacing: 0.15em;
+        color: var(--muted);
+        text-transform: uppercase;
+      }
+
+      main {
+        max-width: 1100px;
+        margin: 0 auto;
+        padding: 0 48px 80px;
+      }
+
+      .section {
+        margin-top: 64px;
+        opacity: 0;
+        animation: fadeUp 0.7s ease forwards;
+      }
+
+      .section:nth-child(1) {
+        animation-delay: 0.6s;
+      }
+      .section:nth-child(2) {
+        animation-delay: 0.75s;
+      }
+      .section:nth-child(3) {
+        animation-delay: 0.9s;
+      }
+
+      .section-header {
+        display: flex;
+        align-items: baseline;
+        gap: 16px;
+        margin-bottom: 32px;
+      }
+
+      .section-num {
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 11px;
+        color: var(--rat-dim);
+        letter-spacing: 0.1em;
+      }
+
+      h2 {
+        font-family: "Bebas Neue", sans-serif;
+        font-size: 36px;
+        letter-spacing: 0.04em;
+        color: var(--text);
+      }
+
+      .chart-card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 2px;
+        padding: 36px;
+        position: relative;
+        overflow: hidden;
+      }
+
+      .chart-card::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 2px;
+        background: linear-gradient(90deg, var(--rat), transparent);
+      }
+
+      .chart-insight {
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 12px;
+        color: var(--muted);
+        margin-bottom: 28px;
+        line-height: 1.5;
+        border-left: 2px solid var(--rat-dim);
+        padding-left: 12px;
+      }
+
+      .chart-insight strong {
+        color: var(--rat);
+        font-weight: 600;
+      }
+
+      .chart-wrap {
+        position: relative;
+        height: 380px;
+      }
+
+      /* SQL block */
+      .sql-section {
+        margin-top: 64px;
+        opacity: 0;
+        animation: fadeUp 0.7s ease forwards 1s;
+      }
+
+      .sql-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+      }
+
+      @media (max-width: 700px) {
+        .sql-grid {
+          grid-template-columns: 1fr;
+        }
+        header,
+        main {
+          padding-left: 24px;
+          padding-right: 24px;
+        }
+        .stat-row {
+          gap: 28px;
+        }
+      }
+
+      .sql-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 2px;
+        overflow: hidden;
+      }
+
+      .sql-card-header {
+        background: var(--grid);
+        padding: 10px 16px;
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 10px;
+        letter-spacing: 0.15em;
+        color: var(--rat);
+        text-transform: uppercase;
+        border-bottom: 1px solid var(--border);
+      }
+
+      pre {
+        padding: 20px 16px;
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 12px;
+        line-height: 1.7;
+        color: #b8b4a8;
+        overflow-x: auto;
+        white-space: pre;
+      }
+
+      .kw {
+        color: #c8a84b;
+      }
+      .fn {
+        color: #7ab8d4;
+      }
+      .str {
+        color: #8fb87a;
+      }
+      .cm {
+        color: #555550;
+        font-style: italic;
+      }
+      .num {
+        color: #e0956a;
+      }
+
+      .data-notice {
+        margin-top: 32px;
+        padding: 20px 24px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-left: 3px solid var(--rat);
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 12px;
+        color: var(--muted);
+        line-height: 1.7;
+        border-radius: 0 2px 2px 0;
+      }
+
+      .data-notice strong {
+        color: var(--text);
+      }
+
+      footer {
+        border-top: 1px solid var(--border);
+        padding: 32px 48px;
+        max-width: 1100px;
+        margin: 0 auto;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: gap;
+      }
+
+      .footer-text {
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 10px;
+        color: var(--muted);
+        letter-spacing: 0.1em;
+      }
+
+      @keyframes fadeUp {
+        from {
+          opacity: 0;
+          transform: translateY(20px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      /* Placeholder state */
+      .placeholder-msg {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 100%;
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 12px;
+        color: var(--muted);
+        letter-spacing: 0.1em;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .placeholder-msg span {
+        color: var(--rat);
+        font-size: 20px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="eyebrow">NYC 311 · 2023 · Data Story</div>
+      <h1>RAT<span>MAP</span></h1>
+      <p class="subtitle">
+        Where are New York City's rodent complaints concentrated — and when do
+        they surge? A look at 2023 311 data.
+      </p>
+
+      <div class="stat-row">
+        <div class="stat">
+          <div class="stat-number" id="stat-total">—</div>
+          <div class="stat-label">Total Rodent Complaints</div>
+        </div>
+        <div class="stat">
+          <div class="stat-number" id="stat-peak-zip">—</div>
+          <div class="stat-label">Highest ZIP Code</div>
+        </div>
+        <div class="stat">
+          <div class="stat-number" id="stat-peak-month">—</div>
+          <div class="stat-label">Peak Month</div>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <div class="section">
+        <div class="section-header">
+          <span class="section-num">01 —</span>
+          <h2>Where Are They?</h2>
+        </div>
+        <div class="chart-card">
+          <div class="chart-insight" id="zip-insight">
+            Run the SQL below, then paste your results into the
+            <strong>data object</strong> in this page to populate the chart.
+          </div>
+          <div class="chart-wrap">
+            <canvas id="zipChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-header">
+          <span class="section-num">02 —</span>
+          <h2>When Do They Surge?</h2>
+        </div>
+        <div class="chart-card">
+          <div class="chart-insight" id="month-insight">
+            Monthly complaint volume across 2023. Rodent activity typically
+            peaks in warmer months.
+          </div>
+          <div class="chart-wrap">
+            <canvas id="monthChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- SQL Reference -->
+    <div style="max-width: 1100px; margin: 0 auto; padding: 0 48px">
+      <div class="sql-section">
+        <div class="section-header">
+          <span class="section-num">SQL —</span>
+          <h2>The Queries</h2>
+        </div>
+
+        <div class="sql-grid">
+          <div class="sql-card">
+            <div class="sql-card-header">Query 1 · Top ZIP Codes</div>
+            <pre><span class="cm">-- Top 15 ZIPs by rodent complaints</span>
+<span class="kw">SELECT</span>
+  incident_zip,
+  <span class="fn">COUNT</span>(*) <span class="kw">AS</span> total
+<span class="kw">FROM</span> service_requests
+<span class="kw">WHERE</span>
+  complaint_type <span class="kw">LIKE</span> <span class="str">'%Rodent%'</span>
+  <span class="kw">AND</span> incident_zip <span class="kw">IS NOT NULL</span>
+<span class="kw">GROUP BY</span> incident_zip
+<span class="kw">ORDER BY</span> total <span class="kw">DESC</span>
+<span class="kw">LIMIT</span> <span class="num">15</span>;</pre>
+          </div>
+
+          <div class="sql-card">
+            <div class="sql-card-header">Query 2 · Monthly Trend</div>
+            <pre><span class="cm">-- Rodent complaints by month</span>
+<span class="kw">SELECT</span>
+  created_month,
+  <span class="fn">COUNT</span>(*) <span class="kw">AS</span> total
+<span class="kw">FROM</span> service_requests
+<span class="kw">WHERE</span>
+  complaint_type <span class="kw">LIKE</span> <span class="str">'%Rodent%'</span>
+<span class="kw">GROUP BY</span> created_month
+<span class="kw">ORDER BY</span> created_month <span class="kw">ASC</span>;</pre>
+          </div>
+
+          <div class="sql-card">
+            <div class="sql-card-header">Query 3 · Borough Breakdown</div>
+            <pre><span class="cm">-- Rodent complaints per borough</span>
+<span class="kw">SELECT</span>
+  borough,
+  <span class="fn">COUNT</span>(*) <span class="kw">AS</span> total
+<span class="kw">FROM</span> service_requests
+<span class="kw">WHERE</span>
+  complaint_type <span class="kw">LIKE</span> <span class="str">'%Rodent%'</span>
+  <span class="kw">AND</span> borough <span class="kw">IS NOT NULL</span>
+<span class="kw">GROUP BY</span> borough
+<span class="kw">ORDER BY</span> total <span class="kw">DESC</span>;</pre>
+          </div>
+
+          <div class="sql-card">
+            <div class="sql-card-header">Query 4 · Spike Check</div>
+            <pre><span class="cm">-- Month + borough heatmap data</span>
+<span class="kw">SELECT</span>
+  borough,
+  created_month,
+  <span class="fn">COUNT</span>(*) <span class="kw">AS</span> total
+<span class="kw">FROM</span> service_requests
+<span class="kw">WHERE</span>
+  complaint_type <span class="kw">LIKE</span> <span class="str">'%Rodent%'</span>
+  <span class="kw">AND</span> borough <span class="kw">IS NOT NULL</span>
+<span class="kw">GROUP BY</span> borough, created_month
+<span class="kw">ORDER BY</span> borough, created_month;</pre>
+          </div>
+        </div>
+
+        <div class="data-notice">
+          <strong>How to plug in your data:</strong> Run each query in SQLite
+          Viewer (or Python/Node), then find the
+          <code style="color: var(--rat)">YOUR_DATA</code> objects near the top
+          of this file's &lt;script&gt; tag and replace the placeholder arrays
+          with your real results. The charts and headline stats will update
+          automatically.
+        </div>
+      </div>
+    </div>
+
+    <footer style="padding-top: 48px; padding-bottom: 48px">
+      <span class="footer-text">SOURCE: NYC 311 SERVICE REQUESTS · 2023</span>
+      <span class="footer-text">NYC 311 VIBE CODING DAY</span>
+    </footer>
+
+    <script>
+      const ZIP_DATA = {
+        labels: [
+          "11224",
+          "11220",
+          "11217",
+          "11206",
+          "10029",
+          "11223",
+          "11221",
+          "11216",
+          "11205",
+          "11203",
+          "10453",
+          "10451",
+          "10308",
+          "10031",
+          "10019",
+        ],
+        values: [7, 7, 6, 6, 6, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5],
+      };
+
+      const MONTH_DATA = {
+        values: [36, 20, 26, 33, 41, 40, 32, 39, 38, 37, 26, 19],
+      };
+
+      const MONTHS = [
+        "Jan",
+        "Feb",
+        "Mar",
+        "Apr",
+        "May",
+        "Jun",
+        "Jul",
+        "Aug",
+        "Sep",
+        "Oct",
+        "Nov",
+        "Dec",
+      ];
+
+      const total = MONTH_DATA.values.reduce((a, b) => a + b, 0);
+      const peakMonthIdx = MONTH_DATA.values.indexOf(
+        Math.max(...MONTH_DATA.values),
+      );
+      const peakZip = ZIP_DATA.labels[0];
+
+      document.getElementById("stat-total").textContent =
+        total.toLocaleString();
+      document.getElementById("stat-peak-zip").textContent = peakZip;
+      document.getElementById("stat-peak-month").textContent =
+        MONTHS[peakMonthIdx];
+
+      document.getElementById("zip-insight").innerHTML =
+        `The top ZIP code, <strong>${peakZip}</strong>, logged <strong>${ZIP_DATA.values[0]} complaints</strong>.`;
+
+      document.getElementById("month-insight").innerHTML =
+        `Complaints peaked in <strong>${MONTHS[peakMonthIdx]}</strong> with <strong>${MONTH_DATA.values[peakMonthIdx]} reports</strong>.`;
+
+      Chart.defaults.color = "#7a7668";
+      Chart.defaults.font.family = "'IBM Plex Mono', monospace";
+      Chart.defaults.font.size = 11;
+
+      const gridColor = "#1e1e1c";
+      const RAT_COLOR = "#c8a84b";
+
+      new Chart(document.getElementById("zipChart"), {
+        type: "bar",
+        data: {
+          labels: ZIP_DATA.labels,
+          datasets: [
+            {
+              data: ZIP_DATA.values,
+              backgroundColor: ZIP_DATA.values.map((v, i) =>
+                i === 0 ? RAT_COLOR : `rgba(200,168,75,${0.65 - i * 0.025})`,
+              ),
+              borderRadius: 2,
+            },
+          ],
+        },
+        options: {
+          indexAxis: "y",
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { color: gridColor } },
+            y: { grid: { display: false } },
+          },
+        },
+      });
+
+      new Chart(document.getElementById("monthChart"), {
+        type: "line",
+        data: {
+          labels: MONTHS,
+          datasets: [
+            {
+              data: MONTH_DATA.values,
+              borderColor: RAT_COLOR,
+              backgroundColor: "rgba(200,168,75,0.15)",
+              borderWidth: 2,
+              pointRadius: 4,
+              pointBackgroundColor: RAT_COLOR,
+              fill: true,
+              tension: 0.4,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { color: gridColor } },
+            y: { grid: { color: gridColor } },
+          },
+        },
+      });
+    </script>
+  </body>
+</html>
